@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>弹球英雄 · 地图编辑器</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { min-height: 100%; }
+  body {
+    background: #070b18; color: #e2e8f0;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; align-items: center; user-select: none;
+    padding: 14px 10px calc(20px + env(safe-area-inset-bottom));
+  }
+  h1 {
+    font-size: 26px; letter-spacing: 3px; margin-bottom: 4px;
+    background: linear-gradient(135deg, #fbbf24, #f43f5e, #38bdf8);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 12px; text-align: center; line-height: 1.6; }
+  .sub a { color: #38bdf8; text-decoration: none; }
+  #toolbar {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px; max-width: 560px;
+  }
+  #toolbar button {
+    background: rgba(15,23,42,0.9); border: 1px solid rgba(148,163,184,0.4); border-radius: 8px;
+    color: #e2e8f0; font-size: 13px; padding: 8px 12px; cursor: pointer;
+  }
+  #toolbar button.on { border-color: #fbbf24; color: #fbbf24; box-shadow: 0 0 10px rgba(251,191,36,0.4); }
+  #toolbar button:active { transform: scale(0.96); }
+  #playerPicker {
+    display: none; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center;
+    margin-bottom: 8px; max-width: 560px;
+  }
+  #playerPicker span { color: #94a3b8; font-size: 13px; }
+  #playerPicker button {
+    background: rgba(15,23,42,0.9); border: 1px solid rgba(148,163,184,0.4); border-radius: 8px;
+    color: #e2e8f0; font-size: 13px; padding: 7px 12px; cursor: pointer;
+  }
+  #playerPicker button:active { transform: scale(0.96); }
+  .sizeRow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 14px; }
+  .sizeRow button { width: 34px; height: 30px; border-radius: 7px; border: 1px solid rgba(148,163,184,0.4); background: rgba(15,23,42,0.9); color: #e2e8f0; font-size: 16px; cursor: pointer; }
+  .sizeRow b { color: #fbbf24; min-width: 52px; text-align: center; }
+  #cv { border-radius: 8px; box-shadow: 0 0 24px rgba(56,189,248,0.15); touch-action: none; background: #0b1026; }
+  #hint { color: #64748b; font-size: 12.5px; margin: 8px 0 10px; text-align: center; min-height: 18px; max-width: 560px; line-height: 1.6; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 560px; }
+  .actions button {
+    border: none; border-radius: 10px; font-size: 14px; font-weight: bold;
+    padding: 11px 18px; cursor: pointer; color: #fff;
+  }
+  #saveBtn { background: linear-gradient(135deg, #059669, #10b981); }
+  #exportBtn { background: linear-gradient(135deg, #7c3aed, #4f46e5); }
+  #importBtn { background: linear-gradient(135deg, #0369a1, #0ea5e9); }
+  #playBtn { background: linear-gradient(135deg, #f59e0b, #f43f5e); }
+  #nameInput {
+    background: rgba(15,23,42,0.9); border: 1px solid rgba(148,163,184,0.4);
+    border-radius: 8px; color: #e2e8f0; font-size: 14px; padding: 8px 12px; width: 150px; text-align: center;
+  }
+  #toast {
+    position: fixed; top: 14%; left: 50%; transform: translateX(-50%) translateY(-8px);
+    background: rgba(15,23,42,0.95); border: 1px solid rgba(251,191,36,0.5);
+    border-radius: 10px; padding: 10px 20px; font-size: 14px; z-index: 25;
+    opacity: 0; transition: all 0.25s ease; pointer-events: none; max-width: 86vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  dialog {
+    background: rgba(15,23,42,0.98); border: 1px solid rgba(148,163,184,0.4); border-radius: 12px;
+    color: #e2e8f0; padding: 16px; max-width: 88vw; width: 420px;
+  }
+  dialog textarea {
+    width: 100%; height: 130px; background: #0b1026; color: #cbd5e1; border: 1px solid rgba(148,163,184,0.3);
+    border-radius: 8px; font-size: 12px; font-family: monospace; padding: 8px; resize: vertical;
+  }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+  dialog button { border-radius: 8px; border: none; padding: 8px 16px; cursor: pointer; font-size: 13px; }
+  dialog .ok { background: #4f46e5; color: #fff; }
+  dialog .cancel { background: rgba(148,163,184,0.2); color: #cbd5e1; }
+</style>
+</head>
+<body>
+  <h1>🗺 地图编辑器</h1>
+  <p class="sub">画怪物的路（第1点出门，最后1点到家）→ 涂绿格摆塔 → 保存导出发给灵光<br><a href="index.html">← 返回游戏</a></p>
+  <div class="sizeRow">
+    <button id="colMinus">−</button><b id="sizeLabel">5 × 6</b><button id="colPlus">＋</button>
+    <span style="color:#475569">列 × 行</span>
+    <button id="rowMinus" style="margin-left:8px">−</button><button id="rowPlus">＋</button>
+  </div>
+  <div id="toolbar">
+    <button id="toolPath" class="on">🚪 怪物路线</button>
+    <button id="toolTower">🟩 塔区涂格</button>
+    <button id="toolWall">🧱 墙壁</button>
+    <button id="toolPlayer">🧍 玩家位置</button>
+    <button id="toolErase">🧽 擦除</button>
+    <button id="undoBtn">↩ 撤销</button>
+    <button id="clearBtn">🗑 清空</button>
+  </div>
+  <div id="playerPicker"></div>
+  <canvas id="cv"></canvas>
+  <div id="hint"></div>
+  <div class="actions">
+    <input id="nameInput" placeholder="地图名字" value="我的地图">
+    <button id="saveBtn">💾 保存</button>
+    <button id="exportBtn">📤 导出</button>
+    <button id="importBtn">📥 导入</button>
+    <button id="playBtn">▶ 试玩</button>
+  </div>
+  <dialog id="ioDlg">
+    <p style="font-size:14px;margin-bottom:8px" id="ioTitle">地图数据</p>
+    <textarea id="ioText" placeholder="粘贴地图JSON后点导入"></textarea>
+    <div class="row">
+      <button class="cancel" id="ioCancel">取消</button>
+      <button class="ok" id="ioOk">确定</button>
+    </div>
+  </dialog>
+  <div id="toast"></div>
+<script>
+// editor.js 内联 — 弹球英雄地图编辑器
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const DRAFT_KEY = 'bhero_map_draft';
+const state = {
+  cols: 5, rows: 6, tool: 'path',
+  path: [], tower: new Set(), walls: new Set(), players: [],
+  areas: [],  // 每个玩家一块涂出来的区域（Set of 'c,r'），areas[i] = 玩家(i+1)的区域
+  activePlayer: 0,  // 当前选中的玩家编号（0=玩家一）
+  painting: false, name: '我的地图',
+};
+let cell = 48;
+// 玩家颜色：画布标记与选人按钮共用
+const PCOLORS = ['#38bdf8', '#f472b6', '#a78bfa', '#fb923c', '#4ade80', '#facc15', '#f43f5e', '#2dd4bf'];
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八'];
+
+function resize() {
+  // 缩小场地时清掉界外内容
+  state.path = state.path.filter(p => p[0] < state.cols && p[1] < state.rows);
+  const inRange = k => { const [c, r] = k.split(',').map(Number); return c < state.cols && r < state.rows; };
+  state.tower = new Set([...state.tower].filter(inRange));
+  state.walls = new Set([...state.walls].filter(inRange));
+  state.players = state.players.filter(p => p[0] < state.cols && p[1] < state.rows);
+  state.areas.forEach(a => { if (a) for (const k of [...a]) { const [c, r] = k.split(',').map(Number); if (c >= state.cols || r >= state.rows) a.delete(k); } });
+  const maxW = Math.min(window.innerWidth - 24, 480);
+  const maxH = window.innerHeight - 300;
+  cell = Math.max(28, Math.floor(Math.min(maxW / state.cols, maxH / state.rows)));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = cell * state.cols * dpr; cv.height = cell * state.rows * dpr;
+  cv.style.width = cell * state.cols + 'px'; cv.style.height = cell * state.rows + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+window.addEventListener('resize', resize);
+
+function draw() {
+  const w = cell * state.cols, h = cell * state.rows;
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#0b1026'); bg.addColorStop(1, '#141b34');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  // 网格
+  ctx.strokeStyle = 'rgba(148,163,184,0.15)'; ctx.lineWidth = 1;
+  for (let c = 1; c < state.cols; c++) { ctx.beginPath(); ctx.moveTo(c * cell, 0); ctx.lineTo(c * cell, h); ctx.stroke(); }
+  for (let r = 1; r < state.rows; r++) { ctx.beginPath(); ctx.moveTo(0, r * cell); ctx.lineTo(w, r * cell); ctx.stroke(); }
+  // 塔区
+  ctx.fillStyle = 'rgba(74,222,128,0.16)';
+  ctx.strokeStyle = 'rgba(74,222,128,0.5)';
+  for (const k of state.tower) {
+    const [c, r] = k.split(',').map(Number);
+    ctx.fillRect(c * cell + 2, r * cell + 2, cell - 4, cell - 4);
+    ctx.strokeRect(c * cell + 2, r * cell + 2, cell - 4, cell - 4);
+  }
+  // 墙壁
+  ctx.fillStyle = 'rgba(71,85,105,0.9)';
+  ctx.strokeStyle = 'rgba(226,232,240,0.45)'; ctx.lineWidth = 1;
+  for (const k of state.walls) {
+    const [c, r] = k.split(',').map(Number);
+    ctx.fillRect(c * cell + 1, r * cell + 1, cell - 2, cell - 2);
+    ctx.strokeRect(c * cell + 1, r * cell + 1, cell - 2, cell - 2);
+  }
+  // 玩家区域：每人一种颜色，半透明填充 + 描边 + 编号
+  state.areas.forEach((area, i) => {
+    if (!area || !area.size) return;
+    const col = PCOLORS[i % PCOLORS.length];
+    ctx.fillStyle = col + '38'; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    let first = null;
+    for (const k of area) {
+      const [c, r] = k.split(',').map(Number);
+      if (!first || r < first[1] || (r === first[1] && c < first[0])) first = [c, r];
+      ctx.fillRect(c * cell + 2, r * cell + 2, cell - 4, cell - 4);
+      ctx.strokeRect(c * cell + 2, r * cell + 2, cell - 4, cell - 4);
+    }
+    ctx.font = `bold ${cell * 0.3}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = col;
+    ctx.fillText('P' + (i + 1), (first[0] + 0.5) * cell, (first[1] + 0.5) * cell);
+  });
+  // 旧版玩家位置点（兼容老地图）
+  ctx.font = `bold ${cell * 0.3}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  state.players.forEach(([c, r], i) => {
+    ctx.fillStyle = PCOLORS[i % PCOLORS.length];
+    ctx.beginPath(); ctx.arc((c + 0.5) * cell, (r + 0.5) * cell, cell * 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b1026';
+    ctx.fillText('P' + (i + 1), (c + 0.5) * cell, (r + 0.5) * cell);
+  });
+  // 路径
+  if (state.path.length) {
+    ctx.strokeStyle = 'rgba(251,191,36,0.7)'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo((state.path[0][0] + 0.5) * cell, (state.path[0][1] + 0.5) * cell);
+    for (let i = 1; i < state.path.length; i++) ctx.lineTo((state.path[i][0] + 0.5) * cell, (state.path[i][1] + 0.5) * cell);
+    ctx.stroke(); ctx.setLineDash([]);
+    // 点与序号
+    ctx.font = `bold ${cell * 0.3}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    state.path.forEach((p, i) => {
+      const x = (p[0] + 0.5) * cell, y = (p[1] + 0.5) * cell;
+      ctx.fillStyle = i === 0 ? 'rgba(74,222,128,0.9)' : i === state.path.length - 1 ? 'rgba(244,63,94,0.9)' : 'rgba(251,191,36,0.85)';
+      ctx.beginPath(); ctx.arc(x, y, cell * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0b1026';
+      ctx.fillText(i === 0 ? '起' : i === state.path.length - 1 ? '终' : String(i), x, y);
+    });
+  }
+  $('sizeLabel').textContent = `${state.cols} × ${state.rows}`;
+  // 提示
+  const hints = {
+    path: state.path.length ? `路线已画 ${state.path.length} 点：第1点出怪、最后1点到家。拖动或点格子续画，点已有末点可撤销` : '拖动或点格子画怪物路线：第1个点是出怪口，最后1个是终点',
+    tower: '在格子上拖动涂绿，绿格才能摆防御塔；再点一次可擦除',
+    wall: '拖动砌墙：弹珠撞墙会反弹，墙把场地隔开，每个玩家只在自己区域活动；再点一次可拆',
+    player: '先在上方选「玩家一/二/三」，再拖动涂出他自己的区域；球只在这块区域里弹。再点一次可擦掉，涂到别人区域会改判给当前玩家',
+    erase: '点或拖动擦掉路径点、塔区、墙壁和玩家位置',
+  };
+  $('hint').textContent = hints[state.tool];
+  renderPicker();
+}
+
+// 玩家编号选择条：玩家位置工具激活时显示，选中哪个就放哪个玩家
+function renderPicker() {
+  const pp = $('playerPicker');
+  if (state.tool !== 'player') { pp.style.display = 'none'; return; }
+  pp.style.display = 'flex';
+  const used = state.areas.filter(a => a && a.size).length;
+  const n = Math.min(PCOLORS.length, Math.max(3, used + 1));
+  if (+pp.dataset.n !== n) {
+    pp.dataset.n = n;
+    pp.innerHTML = '<span>放哪个玩家：</span>' +
+      Array.from({ length: n }, (_, i) => `<button data-p="${i}">玩家${CN_NUM[i]}</button>`).join('');
+    pp.querySelectorAll('button').forEach(btn => {
+      btn.onclick = () => { state.activePlayer = +btn.dataset.p; draw(); };
+    });
+  }
+  pp.querySelectorAll('button').forEach((btn, i) => {
+    const on = i === state.activePlayer;
+    btn.style.borderColor = on ? PCOLORS[i] : 'rgba(148,163,184,0.4)';
+    btn.style.color = on ? PCOLORS[i] : '#e2e8f0';
+    btn.style.boxShadow = on ? `0 0 10px ${PCOLORS[i]}66` : 'none';
+  });
+}
+
+function cellAt(e) {
+  const r = cv.getBoundingClientRect();
+  const c = Math.floor((e.clientX - r.left) / cell), rw = Math.floor((e.clientY - r.top) / cell);
+  return (c >= 0 && c < state.cols && rw >= 0 && rw < state.rows) ? [c, rw] : null;
+}
+// 从路线末尾逐格走到目标格（先横后纵），拖动画路线时补齐中间格
+function addPathWalk(pos) {
+  if (!state.path.length) { state.path.push(pos); return; }
+  let c = state.path[state.path.length - 1][0], r = state.path[state.path.length - 1][1];
+  while (c !== pos[0] || r !== pos[1]) {
+    if (c !== pos[0]) c += Math.sign(pos[0] - c);
+    else r += Math.sign(pos[1] - r);
+    state.path.push([c, r]);
+  }
+}
+function applyTool(pos, viaDrag = false) {
+  if (!pos) return;
+  const key = pos[0] + ',' + pos[1];
+  if (state.tool === 'path') {
+    // 点已有末点=撤销末点；点已有中间点=截断到该点；拖动时逐格补点，点按跳格保持直线段
+    const idx = state.path.findIndex(p => p[0] === pos[0] && p[1] === pos[1]);
+    if (idx === state.path.length - 1 && state.path.length > 1) state.path.pop();
+    else if (idx >= 0 && idx < state.path.length - 1) state.path.splice(idx + 1);
+    else if (idx < 0) viaDrag ? addPathWalk(pos) : state.path.push(pos);
+  } else if (state.tool === 'tower') {
+    state.tower.has(key) && !state.painting ? state.tower.delete(key) : state.tower.add(key);
+  } else if (state.tool === 'wall') {
+    if (state.walls.has(key) && !state.painting) state.walls.delete(key);
+    else if (!state.walls.has(key)) {
+      state.walls.add(key);
+      // 墙压在玩家位置/区域上时移除，避免冲突
+      const pi = state.players.findIndex(p => p[0] === pos[0] && p[1] === pos[1]);
+      if (pi >= 0) state.players.splice(pi, 1);
+      state.areas.forEach(a => { if (a) a.delete(key); });
+    }
+  } else if (state.tool === 'player') {
+    // 选中的玩家涂自己的区域：拖动涂格，点已涂格擦除，涂到别人的格子改判给当前玩家
+    if (!state.areas[state.activePlayer]) state.areas[state.activePlayer] = new Set();
+    const mine = state.areas[state.activePlayer];
+    if (mine.has(key) && !state.painting) {
+      mine.delete(key); // 再点一次擦掉
+    } else if (!mine.has(key)) {
+      state.walls.delete(key);
+      state.areas.forEach((a, i) => { if (i !== state.activePlayer && a) a.delete(key); });
+      mine.add(key);
+    }
+  } else if (state.tool === 'erase') {
+    const idx = state.path.findIndex(p => p[0] === pos[0] && p[1] === pos[1]);
+    if (idx >= 0) state.path.splice(idx, 1);
+    state.tower.delete(key);
+    state.walls.delete(key);
+    state.areas.forEach(a => { if (a) a.delete(key); });
+    const pi = state.players.findIndex(p => p[0] === pos[0] && p[1] === pos[1]);
+    if (pi >= 0) state.players.splice(pi, 1);
+  }
+  draw();
+}
+cv.addEventListener('pointerdown', e => {
+  state.painting = true;
+  cv.setPointerCapture(e.pointerId);
+  applyTool(cellAt(e), false);
+});
+cv.addEventListener('pointermove', e => {
+  if (!state.painting) return;
+  applyTool(cellAt(e), true);
+});
+cv.addEventListener('pointerup', () => { state.painting = false; saveDraft(); });
+
+// 工具切换
+function setTool(t) {
+  state.tool = t;
+  for (const [id, key] of [['toolPath','path'],['toolTower','tower'],['toolWall','wall'],['toolPlayer','player'],['toolErase','erase']])
+    $(id).classList.toggle('on', key === t);
+  draw();
+}
+$('toolPath').onclick = () => setTool('path');
+$('toolTower').onclick = () => setTool('tower');
+$('toolWall').onclick = () => setTool('wall');
+$('toolPlayer').onclick = () => setTool('player');
+$('toolErase').onclick = () => setTool('erase');
+$('undoBtn').onclick = () => { if (state.path.length) { state.path.pop(); draw(); saveDraft(); } };
+$('clearBtn').onclick = () => {
+  if (state.path.length || state.tower.size || state.walls.size || state.players.length || state.areas.some(a => a && a.size)) {
+    state.path = []; state.tower.clear(); state.walls.clear(); state.players = [];
+    state.areas = []; state.activePlayer = 0;
+    draw(); saveDraft(); toast('已清空');
+  }
+};
+
+// 尺寸调整（保留已画内容）
+function chgCol(d) { const v = Math.max(4, state.cols + d); if (v !== state.cols) { state.cols = v; resize(); saveDraft(); } }
+function chgRow(d) { const v = Math.max(4, state.rows + d); if (v !== state.rows) { state.rows = v; resize(); saveDraft(); } }
+$('colMinus').onclick = () => chgCol(-1);
+$('colPlus').onclick = () => chgCol(1);
+$('rowMinus').onclick = () => chgRow(-1);
+$('rowPlus').onclick = () => chgRow(1);
+
+// 地图数据
+function mapData() {
+  // 涂了玩家区域时导出 playerAreas（空区域剔除、编号前移）；没涂则保持旧版点位
+  const areas = state.areas
+    .map(a => a ? [...a].map(k => k.split(',').map(Number)) : [])
+    .filter(a => a.length);
+  const d = {
+    v: 1,
+    name: $('nameInput').value.trim() || '未命名地图',
+    cols: state.cols, rows: state.rows,
+    path: state.path.map(p => [...p]),
+    towerCells: [...state.tower].map(k => k.split(',').map(Number)),
+    walls: [...state.walls].map(k => k.split(',').map(Number)),
+    players: areas.length ? [] : state.players.map(p => [...p]),
+  };
+  if (areas.length) d.playerAreas = areas;
+  return d;
+}
+function loadMap(d) {
+  state.cols = d.cols; state.rows = d.rows;
+  state.path = d.path.map(p => [...p]);
+  state.tower = new Set((d.towerCells || []).map(p => p.join(',')));
+  state.walls = new Set((d.walls || []).map(p => p.join(',')));
+  if (Array.isArray(d.playerAreas) && d.playerAreas.length) {
+    state.areas = d.playerAreas.map(a => new Set((a || []).map(p => p.join(','))));
+    state.players = [];
+  } else {
+    state.areas = [];
+    state.players = (d.players || []).map(p => [...p]);
+  }
+  state.activePlayer = 0;
+  $('nameInput').value = d.name || '未命名地图';
+  resize();
+}
+function saveDraft() {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(mapData())); } catch (e) {}
+}
+function loadDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (raw) loadMap(JSON.parse(raw));
+  } catch (e) {}
+}
+
+// 校验（与游戏侧同规则，内联一份避免 import）
+function validateMap(d) {
+  if (!d || typeof d !== 'object') return '地图数据不是对象';
+  if (d.v !== 1) return '地图版本不支持';
+  if (typeof d.name !== 'string' || !d.name.trim()) return '地图缺少名字';
+  if (!Number.isInteger(d.cols) || d.cols < 4) return '列数不能少于4';
+  if (!Number.isInteger(d.rows) || d.rows < 4) return '行数不能少于4';
+  if (!Array.isArray(d.path) || d.path.length < 2) return '路径至少2个点';
+  for (const p of d.path) {
+    if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])
+      || p[0] < 0 || p[0] >= d.cols || p[1] < 0 || p[1] >= d.rows) return '路径点超出场地范围';
+  }
+  const [sc, sr] = d.path[0], [ec, er] = d.path[d.path.length - 1];
+  if (sc === ec && sr === er) return '起点和终点不能是同一格';
+  if (d.towerCells !== undefined) {
+    if (!Array.isArray(d.towerCells)) return '塔区数据格式不对';
+    for (const p of d.towerCells) {
+      if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])
+        || p[0] < 0 || p[0] >= d.cols || p[1] < 0 || p[1] >= d.rows) return '塔区格子超出场地范围';
+    }
+  }
+  if (d.walls !== undefined) {
+    if (!Array.isArray(d.walls)) return '墙数据格式不对';
+    for (const p of d.walls) {
+      if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])
+        || p[0] < 0 || p[0] >= d.cols || p[1] < 0 || p[1] >= d.rows) return '墙格子超出场地范围';
+    }
+  }
+  // 玩家区域（新版）：格子不重叠、不压墙
+  if (d.playerAreas !== undefined && d.playerAreas.length) {
+    if (!Array.isArray(d.playerAreas)) return '玩家区域数据格式不对';
+    const wallSetA = new Set((d.walls || []).map(p => p.join(',')));
+    const seenA = new Set();
+    for (const area of d.playerAreas) {
+      if (!Array.isArray(area)) return '玩家区域数据格式不对';
+      for (const p of area) {
+        if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])
+          || p[0] < 0 || p[0] >= d.cols || p[1] < 0 || p[1] >= d.rows) return '玩家区域格子超出场地范围';
+        const k = p.join(',');
+        if (seenA.has(k)) return '玩家区域不能重叠，每个格子只属于一个玩家';
+        if (wallSetA.has(k)) return '玩家区域不能画在墙上';
+        seenA.add(k);
+      }
+    }
+  }
+  if (d.players !== undefined && d.players.length) {
+    if (!Array.isArray(d.players)) return '玩家位置数据格式不对';
+    const wallSet = new Set((d.walls || []).map(p => p.join(',')));
+    for (const p of d.players) {
+      if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])
+        || p[0] < 0 || p[0] >= d.cols || p[1] < 0 || p[1] >= d.rows) return '玩家位置超出场地范围';
+      if (wallSet.has(p.join(','))) return '玩家位置不能放在墙上';
+    }
+    // 每个玩家须在自己被墙隔开的独立区域里
+    const zones = d.players.map(([pc, pr]) => {
+      const seen = new Set([pc + ',' + pr]);
+      const queue = [[pc, pr]];
+      while (queue.length) {
+        const [c, r] = queue.pop();
+        for (const [dc, dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nc = c + dc, nr = r + dr, k = nc + ',' + nr;
+          if (nc >= 0 && nc < d.cols && nr >= 0 && nr < d.rows && !wallSet.has(k) && !seen.has(k)) {
+            seen.add(k); queue.push([nc, nr]);
+          }
+        }
+      }
+      return seen;
+    });
+    for (let i = 0; i < d.players.length; i++)
+      for (let j = 0; j < d.players.length; j++)
+        if (i !== j && zones[i].has(d.players[j].join(',')))
+          return '玩家位置必须被墙隔开，各自独立区域';
+  }
+  return null;
+}
+
+// 保存/导出/导入/试玩
+$('saveBtn').onclick = () => {
+  const err = validateMap(mapData());
+  if (err) { toast('还不能保存：' + err, 2600); return; }
+  saveDraft();
+  toast('✅ 已保存（浏览器本地，刷新不丢）');
+};
+$('exportBtn').onclick = () => {
+  const err = validateMap(mapData());
+  if (err) { toast('还不能导出：' + err, 2600); return; }
+  const json = JSON.stringify(mapData());
+  saveDraft();
+  const done = ok => toast(ok ? '📋 已复制，发给灵光就能做成关卡' : '复制失败，请在弹窗里手动长按复制', 2800);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).then(() => done(true), () => done(false));
+  else done(false);
+  // 同时提供文件下载
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = (mapData().name || 'map') + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  } catch (e) {}
+};
+$('importBtn').onclick = () => {
+  $('ioTitle').textContent = '粘贴地图JSON后点确定';
+  $('ioText').value = '';
+  $('ioDlg').showModal();
+  $('ioOk').onclick = () => {
+    try {
+      const d = JSON.parse($('ioText').value);
+      const err = validateMap(d);
+      if (err) { toast('导入失败：' + err, 2600); return; }
+      loadMap(d); saveDraft(); $('ioDlg').close(); toast('✅ 导入成功，继续编辑吧');
+    } catch (e) { toast('JSON 格式不对', 2000); }
+  };
+  $('ioCancel').onclick = () => $('ioDlg').close();
+};
+$('playBtn').onclick = () => {
+  const err = validateMap(mapData());
+  if (err) { toast('还不能试玩：' + err, 2600); return; }
+  try { localStorage.setItem('bhero_custom_map', JSON.stringify(mapData())); } catch (e) {}
+  location.href = 'index.html?map=1';
+};
+
+let toastTimer = null;
+function toast(msg, dur = 1800) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), dur);
+}
+
+loadDraft();
+resize();
+</script>
+</body>
+</html>
